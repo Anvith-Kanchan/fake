@@ -234,6 +234,12 @@
   .review-result p { line-height:1.5; }
   .review-result ul { padding-left:20px; line-height:1.5; }
   .review-meta { color:var(--muted); font-size:.78rem; margin-top:8px; }
+  .review-tool-log { list-style:none; padding:0 !important; display:grid; gap:8px; }
+  .review-tool-log li { border:1px solid var(--line); border-radius:9px; padding:9px 11px; background:#fff; }
+  .review-tool-log strong { display:block; font-size:.82rem; }
+  .review-tool-log code { display:block; margin:3px 0; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--muted); font-size:.75rem; }
+  .review-tool-log small { color:var(--muted); line-height:1.4; display:block; }
+
   .decision-panel { border-color: #c7d2e8; background: linear-gradient(180deg, #f8fafc, #ffffff); }
   .decision-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .decision-head h2 { margin-bottom: 4px; }
@@ -1094,6 +1100,12 @@
     const list = (items) => items && items.length
       ? `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`
       : `<p class="review-meta">None identified.</p>`;
+    const activity = (review.tool_activity || []).map((item) => `
+      <li>
+        <strong>${esc(item.tool)} · ${esc(item.status || "executed")}</strong>
+        <code>${esc(JSON.stringify(item.arguments || {}))}</code>
+        <small>${esc(item.purpose || "")} ${esc(item.result || "")}</small>
+      </li>`).join("");
     target.innerHTML = `
       <h3>${esc(String(review.recommendation || "").replace(/_/g, " "))}</h3>
       <p>${esc(review.summary)}</p>
@@ -1104,7 +1116,9 @@
       <h3>Conflicts</h3>${list(review.conflicts)}
       <h3>Handler next steps</h3>${list(review.handler_next_steps)}
       ${review.draft_customer_message ? `<h3>Draft customer message (not sent)</h3><p>${esc(review.draft_customer_message)}</p>` : ""}
-      <p class="review-meta">Tool activity: ${(review.tool_activity || []).map((item) => esc(item.tool)).join(", ")}. No claim data was changed.</p>`;
+      <h3>Investigation log</h3>
+      ${activity ? `<ul class="review-tool-log">${activity}</ul>` : `<p class="review-meta">No additional tools were needed.</p>`}
+      <p class="review-meta">Every executed read-only tool is shown above. No claim data was changed and no customer message was sent.</p>`;
   }
 
   async function runClaimReview() {
