@@ -138,5 +138,67 @@ class ClaimsReviewerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
 
 
+    def test_customer_draft_is_removed_for_non_information_recommendation(self):
+        self.eligible_snapshot()
+        output = {
+            "claim_id": "CL-TEST",
+            "eligibility": "ELIGIBLE",
+            "assessment": "SUPPORTED",
+            "recommendation": "CONSIDER_APPROVAL",
+            "summary": "The evidence may support handler consideration.",
+            "reasons": [{
+                "statement": "The engine result is available for review.",
+                "evidence_ids": ["engine.decision"],
+                "clause_ids": ["M-7"],
+            }],
+            "missing_information": [],
+            "conflicts": [],
+            "handler_next_steps": [],
+            "draft_customer_message": "Your claim is approved.",
+        }
+        completion = type("Completion", (), {
+            "choices": [type("Choice", (), {
+                "message": type("Message", (), {"content": json.dumps(output)})()
+            })()]
+        })()
+        with patch("openai.OpenAI") as client:
+            client.return_value.chat.completions.create.return_value = completion
+            response = self.client.post("/api/ops/claims/CL-TEST/review")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json["draft_customer_message"])
+
+    def test_review_does_not_persist_any_review_result(self):
+        self.eligible_snapshot()
+        output = {
+            "claim_id": "CL-TEST",
+            "eligibility": "ELIGIBLE",
+            "assessment": "INCOMPLETE",
+            "recommendation": "NO_RECOMMENDATION",
+            "summary": "Insufficient verified evidence.",
+            "reasons": [{
+                "statement": "The claim snapshot is incomplete.",
+                "evidence_ids": ["claim.snapshot"],
+                "clause_ids": [],
+            }],
+            "missing_information": ["Verified repair estimate"],
+            "conflicts": [],
+            "handler_next_steps": ["Check the original estimate."],
+            "draft_customer_message": None,
+        }
+        completion = type("Completion", (), {
+            "choices": [type("Choice", (), {
+                "message": type("Message", (), {"content": json.dumps(output)})()
+            })()]
+        })()
+        with patch("openai.OpenAI") as client:
+            client.return_value.chat.completions.create.return_value = completion
+            with patch.object(ops_server.backend, "record_status_event") as status_event:
+                with patch.object(ops_server.backend, "refresh_decision") as refresh:
+                    response = self.client.post("/api/ops/claims/CL-TEST/review")
+        self.assertEqual(response.status_code, 200)
+        status_event.assert_not_called()
+        refresh.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
