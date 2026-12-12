@@ -198,7 +198,7 @@ class ClaimsReviewerTests(unittest.TestCase):
         refresh.assert_not_called()
 
 
-    def test_model_selects_and_executes_read_only_history_tool(self):
+    def test_model_selects_and_executes_history_and_playbook_tools(self):
         self.eligible_snapshot()
         tool_call = type("ToolCall", (), {
             "id": "call-history-1",
@@ -207,11 +207,18 @@ class ClaimsReviewerTests(unittest.TestCase):
                 "arguments": "{}",
             })(),
         })()
+        rules_call = type("ToolCall", (), {
+            "id": "call-rules-2",
+            "function": type("Function", (), {
+                "name": "get_playbook_rules",
+                "arguments": json.dumps({"rule_ids": ["R5"]}),
+            })(),
+        })()
         tool_response = type("Completion", (), {
             "choices": [type("Choice", (), {
                 "message": type("Message", (), {
                     "content": None,
-                    "tool_calls": [tool_call],
+                    "tool_calls": [tool_call, rules_call],
                 })(),
             })()],
         })()
@@ -223,8 +230,8 @@ class ClaimsReviewerTests(unittest.TestCase):
             "summary": "Related claim history was checked; the handler should verify the incident relationship.",
             "reasons": [{
                 "statement": "A prior claim was returned by the policy history lookup.",
-                "evidence_ids": ["claim.history"],
-                "clause_ids": [],
+                "evidence_ids": ["claim.history", "playbook.rules"],
+                "clause_ids": ["R5"],
             }],
             "missing_information": [],
             "conflicts": [],
@@ -252,7 +259,11 @@ class ClaimsReviewerTests(unittest.TestCase):
             with patch.object(
                 ops_server, "_review_get_claim_history", return_value=history
             ) as history_tool:
-                response = self.client.post("/api/ops/claims/CL-TEST/review")
+                with patch.object(
+                    ops_server, "_review_get_playbook_rules",
+                    return_value={"rules": {"R5": "DUPLICATE_SUSPECTED -> MANUAL_REVIEW"}},
+                ) as rules_tool:
+                    response = self.client.post("/api/ops/claims/CL-TEST/review")
         self.assertEqual(response.status_code, 200)
         history_tool.assert_called_once_with("CL-TEST", "MP-TEST")
         self.assertEqual(
@@ -265,6 +276,10 @@ class ClaimsReviewerTests(unittest.TestCase):
             "Returned 1 related claim records.",
             response.json["tool_activity"][1]["result"],
         )
+        rules_tool.assert_called_once_with(["R5"])
+        self.assertEqual(response.json["tool_activity"][2]["tool"], "get_playbook_rules")
+        self.assertEqual(response.json["tool_activity"][2]["status"], "executed")
+        self.assertEqual(response.json["reasons"][0]["clause_ids"], ["R5"])
         self.assertEqual(client.return_value.chat.completions.create.call_count, 2)
 
     def test_playbook_tool_returns_only_requested_real_rule_ids(self):
