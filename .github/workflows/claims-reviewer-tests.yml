@@ -31,7 +31,7 @@ jobs:
           import re
           from pathlib import Path
           html = Path("ops/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.S)
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.S)
           inline = [script for script in scripts if script.strip()]
           if not inline:
               raise SystemExit("No inline ops script found")
