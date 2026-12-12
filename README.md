@@ -383,6 +383,13 @@ eligible status, the provider fails, or the response is invalid. No reviewer
 result is persisted. Do not use this local demo as a production insurance
 decision system.
 
+
+Run the isolated reviewer regression suite from the repository root:
+
+```bash
+python -m unittest tests.test_claims_reviewer -v
+```
+
 ## Level 1 manual checklist
 
 Use sample policy `MP-1001` / registration `KA-01-AB-1234` when filing, or any
