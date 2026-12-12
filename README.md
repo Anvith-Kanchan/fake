@@ -373,8 +373,8 @@ handler next steps and an optional unsent customer-message draft.
 
 The model receives a compact server-built snapshot. It has no database access
 and no write tools; the model response is schema-checked and evidence/clause
-references are allow-listed before it is shown. This build does not supply exact
-policy clause IDs, so the agent must not fabricate clause citations. It treats
+references are allow-listed before it is shown. The current synthetic M-1 to M-9
+policy clause summaries are supplied as an allow-listed reference set. It treats
 the deterministic Level 2 engine's flags, rule and payout as authoritative.
 A human handler remains responsible for the decision.
 
