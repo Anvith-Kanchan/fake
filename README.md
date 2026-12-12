@@ -371,12 +371,25 @@ body). It returns JSON with eligibility, assessment, one advisory
 recommendation, evidence-linked reasons, missing information, conflicts,
 handler next steps and an optional unsent customer-message draft.
 
-The model receives a compact server-built snapshot. It has no database access
-and no write tools; the model response is schema-checked and evidence/clause
-references are allow-listed before it is shown. The current synthetic M-1 to M-9
-policy clause summaries are supplied as an allow-listed reference set. It treats
-the deterministic Level 2 engine's flags, rule and payout as authoritative.
-A human handler remains responsible for the decision.
+The copilot is a bounded tool-using agent, not a single-call model-only
+summary. It starts with a compact server-built claim snapshot and may select
+two read-only tools as it investigates:
+
+- `get_claim_history()` reads up to eight other claims on the current policy
+  and up to five status events per related claim. It opens SQLite in read-only
+  mode and excludes customer contact details.
+- `get_playbook_rules(rule_ids)` returns the exact requested M-1 to M-9 policy
+  clauses or R1-R8/B1-B5 playbook rules from the checked-in buildathon rules.
+
+The model can inspect a tool result and decide whether another lookup is needed,
+with a hard maximum of eight tool calls per review. The ops UI's **Investigation
+log** shows the actual tool name, arguments, execution status and result
+summary; each call is also written to the ops server log. The model cannot issue
+arbitrary SQL or call any write/notification/status endpoint. Response JSON,
+recommendations and evidence references are validated server-side; clause IDs
+are accepted only when that clause was actually returned by the playbook tool.
+The deterministic Level 2 engine's flags, winning rule and payout remain
+authoritative. A human handler remains responsible for the decision.
 
 The API fails closed if the model is not configured, the claim is not in an
 eligible status, the provider fails, or the response is invalid. No reviewer
