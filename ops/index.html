@@ -225,6 +225,15 @@
   .tl-actor.unattributed { color: var(--muted); font-weight: 500; font-style: italic; }
   .history-note { color: var(--muted); font-size: .74rem; line-height: 1.45; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 
+  .review-panel { border-color: #b7ddd9; }
+  .review-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  .review-button { border:0; border-radius:9px; padding:10px 14px; background:var(--brand); color:white; font-weight:750; cursor:pointer; }
+  .review-button:disabled { opacity:.55; cursor:wait; }
+  .review-result { margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
+  .review-result h3 { margin:0 0 8px; font-size:.95rem; }
+  .review-result p { line-height:1.5; }
+  .review-result ul { padding-left:20px; line-height:1.5; }
+  .review-meta { color:var(--muted); font-size:.78rem; margin-top:8px; }
   .decision-panel { border-color: #c7d2e8; background: linear-gradient(180deg, #f8fafc, #ffffff); }
   .decision-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .decision-head h2 { margin-bottom: 4px; }
@@ -769,6 +778,22 @@
           : "The current status comes from the adjuster's recorded decision. The engine's recommendation is shown for context and has not overwritten it."}</p>
         ${decision.evaluated_at ? `<p class="dc-when">Engine evaluated ${esc(fmtDateTime(decision.evaluated_at))} (recommendations are recalculated only while no engine result exists).</p>` : ""}
       </div>` : "";
+    const reviewerEligible = ["MANUAL_REVIEW", "SENIOR_REVIEW"].includes(claim.status);
+    const reviewerPanel = reviewerEligible ? `
+      <section class="panel span-2 review-panel" id="reviewer-panel">
+        <div class="decision-head">
+          <div>
+            <h2>Claims reviewer copilot</h2>
+            <p class="decision-rule-hint">AI advisory grounded in stored evidence. A human handler makes every decision.</p>
+          </div>
+          <span class="badge tone-warn">Advisory only</span>
+        </div>
+        <div class="review-actions">
+          <button type="button" class="review-button" id="run-review">Generate review</button>
+          <span class="review-meta">Read-only · no status changes or messages sent</span>
+        </div>
+        <div class="review-result" id="review-result" aria-live="polite"></div>
+      </section>` : "";
     const decisionPanel = decision ? `
       <section class="panel span-2 decision-panel">
         <div class="decision-head">
@@ -835,6 +860,7 @@
 
       <div class="detail-grid">
         ${decisionPanel}
+        ${reviewerPanel}
         <section class="panel">
           <h2>Customer &amp; policy</h2>
           <dl class="kv">
@@ -923,6 +949,8 @@
       </div>`;
 
     bindBack();
+    const reviewButton = $("#run-review");
+    if (reviewButton) reviewButton.addEventListener("click", runClaimReview);
     const form = $("#status-form");
     if (form) {
       form.addEventListener("submit", submitStatus);
@@ -1057,6 +1085,48 @@
     }
   }
 
+  function renderReviewResult(review) {
+    const target = $("#review-result");
+    if (!target) return;
+    const reasons = (review.reasons || []).map((item) =>
+      `<li>${esc(item.statement)} <small>${esc((item.evidence_ids || []).join(", "))}</small></li>`
+    ).join("");
+    const list = (items) => items && items.length
+      ? `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`
+      : `<p class="review-meta">None identified.</p>`;
+    target.innerHTML = `
+      <h3>${esc(String(review.recommendation || "").replace(/_/g, " "))}</h3>
+      <p>${esc(review.summary)}</p>
+      <p class="review-meta">Assessment: ${esc(review.assessment)} · Eligibility: ${esc(review.eligibility)}</p>
+      <h3>Evidence-linked reasons</h3>
+      ${reasons ? `<ul>${reasons}</ul>` : `<p class="review-meta">No supported reasons returned.</p>`}
+      <h3>Missing information</h3>${list(review.missing_information)}
+      <h3>Conflicts</h3>${list(review.conflicts)}
+      <h3>Handler next steps</h3>${list(review.handler_next_steps)}
+      ${review.draft_customer_message ? `<h3>Draft customer message (not sent)</h3><p>${esc(review.draft_customer_message)}</p>` : ""}
+      <p class="review-meta">Tool activity: ${(review.tool_activity || []).map((item) => esc(item.tool)).join(", ")}. No claim data was changed.</p>`;
+  }
+
+  async function runClaimReview() {
+    const button = $("#run-review");
+    const target = $("#review-result");
+    if (!button || !state.selected) return;
+    button.disabled = true;
+    button.textContent = "Reviewing…";
+    if (target) target.textContent = "Preparing advisory review from read-only evidence…";
+    try {
+      const review = await api(`/api/ops/claims/${encodeURIComponent(state.selected)}/review`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      renderReviewResult(review);
+    } catch (error) {
+      if (target) target.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Generate review";
+    }
+  }
   function bindBack() {
     const back = $("#back-button");
     if (back) back.addEventListener("click", () => { document.body.dataset.view = "queue"; });
