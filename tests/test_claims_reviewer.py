@@ -36,8 +36,6 @@ class ClaimsReviewerTests(unittest.TestCase):
         class Conn:
             def __enter__(self): return self
             def __exit__(self, *args): return False
-        class FakeBackend:
-            def db(self): return Conn()
         original_db = ops_server.backend.db
         original_claim_row = ops_server.claim_row
         original_detail = ops_server.detail_payload
