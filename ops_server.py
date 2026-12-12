@@ -11,6 +11,8 @@ Usage:  python ops_server.py          -> http://127.0.0.1:3001
 import functools
 import json
 import os
+import sqlite3
+from pathlib import Path
 from datetime import datetime, timedelta
 
 import bcrypt
@@ -18,6 +20,7 @@ from flask import Flask, g, jsonify, redirect, request, send_from_directory, url
 
 import server as backend
 import engine
+from db import DB_PATH
 
 OPS_DIR = os.path.join(backend.BASE_DIR, "ops")
 OPS_COOKIE = "cd_ops_session"  # deliberately separate from the customer cookie
@@ -778,7 +781,9 @@ REVIEW_TOOL_DEFINITIONS = [
 
 def _review_get_claim_history(claim_id, policy_no):
     """Read related claims for this claim's policy; never return customer PII."""
-    conn = backend.connect_db()
+    readonly_uri = Path(DB_PATH).resolve().as_uri() + "?mode=ro"
+    conn = sqlite3.connect(readonly_uri, uri=True)
+    conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
             "SELECT claim_id, claim_type, incident_date, reported_at, status, "
@@ -979,6 +984,7 @@ def review_claim(claim_id):
 
             for call in tool_calls:
                 name = call.function.name
+                arguments = {}
                 try:
                     arguments = json.loads(call.function.arguments or "{}")
                     if not isinstance(arguments, dict):
