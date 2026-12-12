@@ -985,6 +985,7 @@ def review_claim(claim_id):
             for call in tool_calls:
                 name = call.function.name
                 arguments = {}
+                safe_arguments = {}
                 try:
                     arguments = json.loads(call.function.arguments or "{}")
                     if not isinstance(arguments, dict):
@@ -996,8 +997,10 @@ def review_claim(claim_id):
                         name, arguments, claim_id, policy_no
                     )
                     if name == "get_claim_history":
+                        safe_arguments = {}
                         allowed_evidence_ids.add("claim.history")
                     elif name == "get_playbook_rules":
+                        safe_arguments = {"rule_ids": list(result["rules"])}
                         allowed_evidence_ids.add("playbook.rules")
                         allowed_clause_ids.update(result["rules"])
                     activity_status = "executed"
@@ -1005,7 +1008,6 @@ def review_claim(claim_id):
                     result = {"error": str(tool_error)}
                     result_summary = "Tool request was rejected or failed."
                     activity_status = "rejected"
-                safe_arguments = arguments if isinstance(arguments, dict) else {}
                 activity = {
                     "tool": name,
                     "arguments": safe_arguments,
