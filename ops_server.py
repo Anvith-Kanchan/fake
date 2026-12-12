@@ -768,7 +768,7 @@ def review_claim(claim_id):
         "timeline": snapshot["timeline"],
         "evidence_ids": [
             "claim.snapshot", "policy.snapshot", "documents.snapshot",
-            "engine.decision", "timeline.snapshot",
+            "engine.decision", "timeline.snapshot", "policy.terms",
         ],
         "available_clause_ids": ["M-1", "M-2", "M-3", "M-4", "M-5", "M-6", "M-7", "M-8", "M-9"],
     }
