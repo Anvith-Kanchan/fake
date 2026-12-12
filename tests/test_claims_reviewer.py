@@ -43,7 +43,7 @@ class ClaimsReviewerTests(unittest.TestCase):
         ops_server.claim_row = lambda conn, claim_id: claim if claim_id == "CL-TEST" else None
         ops_server.detail_payload = lambda conn, row: {
             "claim": {
-                "claim_id": "CL-TEST", "status": status,
+                "claim_id": "CL-TEST", "status": status, "policy_no": "MP-TEST",
                 "triage_rule": "R8", "engine_status": "MANUAL_REVIEW",
             },
             "policy": {"policy_no": "MP-TEST"},
@@ -147,7 +147,7 @@ class ClaimsReviewerTests(unittest.TestCase):
             "reasons": [{
                 "statement": "The engine result is available for review.",
                 "evidence_ids": ["engine.decision"],
-                "clause_ids": ["M-7"],
+                "clause_ids": [],
             }],
             "missing_information": [],
             "conflicts": [],
