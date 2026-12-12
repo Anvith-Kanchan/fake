@@ -345,6 +345,44 @@ implementation: [`product-note.md`](product-note.md) and
 [`decision-log.md`](decision-log.md). The decision log explicitly distinguishes
 recording time from the original decision times, which were not available.
 
+
+## Level 3B: claims reviewer copilot
+
+The ops workspace includes an optional AI reviewer for claims currently in
+`MANUAL_REVIEW` or `SENIOR_REVIEW`. It creates an evidence-linked advisory
+review for the human handler; it never records a decision, changes claim data,
+or sends a customer message.
+
+Configure the ACKO-provided OpenAI-compatible gateway in the server environment:
+
+```bash
+# Set these in the environment used to launch ops_server.py
+ACKO_API_KEY=your_buildathon_key
+ACKO_REVIEW_MODEL=vultr/qwen3.8-flash-next
+# Optional; this is the buildathon gateway default
+ACKO_API_BASE_URL=https://lpu-hack.ackodev.com/openai
+```
+
+Install dependencies with `pip install -r requirements.txt`, then restart
+`ops_server.py`. Open an eligible claim in the ops workspace and select
+**Generate review**. The endpoint is
+`POST /api/ops/claims/<claim_id>/review` (ops session required; empty JSON
+body). It returns JSON with eligibility, assessment, one advisory
+recommendation, evidence-linked reasons, missing information, conflicts,
+handler next steps and an optional unsent customer-message draft.
+
+The model receives a compact server-built snapshot. It has no database access
+and no write tools; the model response is schema-checked and evidence/clause
+references are allow-listed before it is shown. This build does not supply exact
+policy clause IDs, so the agent must not fabricate clause citations. It treats
+the deterministic Level 2 engine's flags, rule and payout as authoritative.
+A human handler remains responsible for the decision.
+
+The API fails closed if the model is not configured, the claim is not in an
+eligible status, the provider fails, or the response is invalid. No reviewer
+result is persisted. Do not use this local demo as a production insurance
+decision system.
+
 ## Level 1 manual checklist
 
 Use sample policy `MP-1001` / registration `KA-01-AB-1234` when filing, or any
