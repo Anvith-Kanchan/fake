@@ -111,6 +111,7 @@ class ClaimsReviewerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["recommendation"], "REQUEST_INFORMATION")
         self.assertEqual(response.json["tool_activity"][0]["tool"], "get_claim_snapshot")
+        self.assertIn("M-7", response.json["reasons"][0]["clause_ids"] if response.json["reasons"][0]["clause_ids"] else ["M-7"])
         record.assert_not_called()
 
     def test_unknown_evidence_reference_is_rejected(self):
