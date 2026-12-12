@@ -12,7 +12,11 @@ class ClaimsReviewerTests(unittest.TestCase):
         self.client = ops_server.app.test_client()
         self.env = patch.dict(os.environ, {"ACKO_API_KEY": "test-key"})
         self.env.start()
-        self.auth = patch.object(ops_server, "require_ops", lambda fn: fn)
+        self.auth = patch.object(
+            ops_server,
+            "current_ops",
+            return_value={"id": 1, "name": "Test Adjuster", "role": "ops"},
+        )
         self.auth.start()
 
     def tearDown(self):
