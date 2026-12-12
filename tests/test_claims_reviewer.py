@@ -91,8 +91,8 @@ class ClaimsReviewerTests(unittest.TestCase):
             "summary": "The handler should request the missing repair estimate before deciding.",
             "reasons": [{
                 "statement": "The repair estimate is not present in the supplied document checklist.",
-                "evidence_ids": ["documents.snapshot"],
-                "clause_ids": [],
+                "evidence_ids": ["documents.snapshot", "policy.terms"],
+                "clause_ids": ["M-7"],
             }],
             "missing_information": ["Verified itemised repair estimate"],
             "conflicts": [],
@@ -111,7 +111,7 @@ class ClaimsReviewerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["recommendation"], "REQUEST_INFORMATION")
         self.assertEqual(response.json["tool_activity"][0]["tool"], "get_claim_snapshot")
-        self.assertIn("M-7", response.json["reasons"][0]["clause_ids"] if response.json["reasons"][0]["clause_ids"] else ["M-7"])
+        self.assertEqual(response.json["reasons"][0]["clause_ids"], ["M-7"])
         record.assert_not_called()
 
     def test_unknown_evidence_reference_is_rejected(self):
