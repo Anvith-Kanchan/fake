@@ -345,6 +345,64 @@ implementation: [`product-note.md`](product-note.md) and
 [`decision-log.md`](decision-log.md). The decision log explicitly distinguishes
 recording time from the original decision times, which were not available.
 
+
+## Level 3B: claims reviewer copilot
+
+The ops workspace includes an optional AI reviewer for claims currently in
+`MANUAL_REVIEW` or `SENIOR_REVIEW`. It creates an evidence-linked advisory
+review for the human handler; it never records a decision, changes claim data,
+or sends a customer message.
+
+Configure the ACKO-provided OpenAI-compatible gateway in the server environment:
+
+```bash
+# Set these in the environment used to launch ops_server.py
+ACKO_API_KEY=your_buildathon_key
+ACKO_REVIEW_MODEL=vultr/qwen3.8-flash-next
+# Optional; this is the buildathon gateway default
+ACKO_API_BASE_URL=https://lpu-hack.ackodev.com/openai
+```
+
+Install dependencies with `pip install -r requirements.txt`, then restart
+`ops_server.py`. Open an eligible claim in the ops workspace and select
+**Generate review**. The endpoint is
+`POST /api/ops/claims/<claim_id>/review` (ops session required; empty JSON
+body). It returns JSON with eligibility, assessment, one advisory
+recommendation, evidence-linked reasons, missing information, conflicts,
+handler next steps and an optional unsent customer-message draft.
+
+The copilot is a bounded tool-using agent, not a single-call model-only
+summary. It starts with a compact server-built claim snapshot and may select
+two read-only tools as it investigates:
+
+- `get_claim_history()` reads up to eight other claims on the current policy
+  and up to five status events per related claim. It opens SQLite in read-only
+  mode and excludes customer contact details.
+- `get_playbook_rules(rule_ids)` returns the exact requested M-1 to M-9 policy
+  clauses or R1-R8/B1-B5 playbook rules from the checked-in buildathon rules.
+
+The model can inspect a tool result and decide whether another lookup is needed,
+with a hard maximum of eight tool calls per review. The ops UI's **Investigation
+log** shows the actual tool name, arguments, execution status and result
+summary; each call is also written to the ops server log. The model cannot issue
+arbitrary SQL or call any write/notification/status endpoint. Response JSON,
+recommendations and evidence references are validated server-side; clause IDs
+are accepted only when that clause was actually returned by the playbook tool.
+The deterministic Level 2 engine's flags, winning rule and payout remain
+authoritative. A human handler remains responsible for the decision.
+
+The API fails closed if the model is not configured, the claim is not in an
+eligible status, the provider fails, or the response is invalid. No reviewer
+result is persisted. Do not use this local demo as a production insurance
+decision system.
+
+
+Run the isolated reviewer regression suite from the repository root:
+
+```bash
+python -m unittest tests.test_claims_reviewer -v
+```
+
 ## Level 1 manual checklist
 
 Use sample policy `MP-1001` / registration `KA-01-AB-1234` when filing, or any
