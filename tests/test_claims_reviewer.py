@@ -89,8 +89,8 @@ class ClaimsReviewerTests(unittest.TestCase):
             "summary": "The handler should request the missing repair estimate before deciding.",
             "reasons": [{
                 "statement": "The repair estimate is not present in the supplied document checklist.",
-                "evidence_ids": ["documents.snapshot", "policy.terms"],
-                "clause_ids": ["M-7"],
+                "evidence_ids": ["documents.snapshot"],
+                "clause_ids": [],
             }],
             "missing_information": ["Verified itemised repair estimate"],
             "conflicts": [],
@@ -109,7 +109,7 @@ class ClaimsReviewerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["recommendation"], "REQUEST_INFORMATION")
         self.assertEqual(response.json["tool_activity"][0]["tool"], "get_claim_snapshot")
-        self.assertEqual(response.json["reasons"][0]["clause_ids"], ["M-7"])
+        self.assertEqual(response.json["reasons"][0]["clause_ids"], [])
         record.assert_not_called()
 
     def test_unknown_evidence_reference_is_rejected(self):
@@ -196,6 +196,84 @@ class ClaimsReviewerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         status_event.assert_not_called()
         refresh.assert_not_called()
+
+
+    def test_model_selects_and_executes_read_only_history_tool(self):
+        self.eligible_snapshot()
+        tool_call = type("ToolCall", (), {
+            "id": "call-history-1",
+            "function": type("Function", (), {
+                "name": "get_claim_history",
+                "arguments": "{}",
+            })(),
+        })()
+        tool_response = type("Completion", (), {
+            "choices": [type("Choice", (), {
+                "message": type("Message", (), {
+                    "content": None,
+                    "tool_calls": [tool_call],
+                })(),
+            })()],
+        })()
+        final = {
+            "claim_id": "CL-TEST",
+            "eligibility": "ELIGIBLE",
+            "assessment": "SUPPORTED",
+            "recommendation": "NO_RECOMMENDATION",
+            "summary": "Related claim history was checked; the handler should verify the incident relationship.",
+            "reasons": [{
+                "statement": "A prior claim was returned by the policy history lookup.",
+                "evidence_ids": ["claim.history"],
+                "clause_ids": [],
+            }],
+            "missing_information": [],
+            "conflicts": [],
+            "handler_next_steps": ["Compare the incident details with the related claim."],
+            "draft_customer_message": None,
+        }
+        final_response = type("Completion", (), {
+            "choices": [type("Choice", (), {
+                "message": type("Message", (), {
+                    "content": json.dumps(final),
+                    "tool_calls": None,
+                })(),
+            })()],
+        })()
+        history = {
+            "policy_no": "MP-TEST",
+            "current_claim_id": "CL-TEST",
+            "related_claim_count": 1,
+            "related_claims": [{"claim_id": "CL-OLD", "status": "SETTLED"}],
+        }
+        with patch("openai.OpenAI") as client:
+            client.return_value.chat.completions.create.side_effect = [
+                tool_response, final_response,
+            ]
+            with patch.object(
+                ops_server, "_review_get_claim_history", return_value=history
+            ) as history_tool:
+                response = self.client.post("/api/ops/claims/CL-TEST/review")
+        self.assertEqual(response.status_code, 200)
+        history_tool.assert_called_once_with("CL-TEST", "MP-TEST")
+        self.assertEqual(
+            response.json["tool_activity"][1]["tool"], "get_claim_history"
+        )
+        self.assertEqual(
+            response.json["tool_activity"][1]["status"], "executed"
+        )
+        self.assertIn(
+            "Returned 1 related claim records.",
+            response.json["tool_activity"][1]["result"],
+        )
+        self.assertEqual(client.return_value.chat.completions.create.call_count, 2)
+
+    def test_playbook_tool_returns_only_requested_real_rule_ids(self):
+        result = ops_server._review_get_playbook_rules(["R5", "M-7"])
+        self.assertEqual(set(result["rules"]), {"R5", "M-7"})
+        self.assertIn("DUPLICATE_SUSPECTED", result["rules"]["R5"])
+        self.assertIn("incident date", result["rules"]["M-7"])
+        with self.assertRaises(ValueError):
+            ops_server._review_get_playbook_rules(["R999"])
 
 
 if __name__ == "__main__":
